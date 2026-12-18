@@ -17,6 +17,9 @@ import org.kohsuke.github.GitHub;
 import org.kohsuke.stapler.StaplerRequest;
 import org.kohsuke.stapler.StaplerResponse;
 
+import net.sf.json.JSONException;
+import net.sf.json.JSONObject;
+
 import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
@@ -28,6 +31,7 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
@@ -317,7 +321,24 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
     private PullRequestReview getPullRequestReview(String payload,
                                                    GitHub gh) throws IOException {
-        PullRequestReview review = gh.parseEventPayload(new StringReader(payload), PullRequestReview.class);
+        // GitHub sends the review state in lowercase (for example "approved"), while
+        // github-api 1.92 only deserializes the uppercase enum constant names.
+        String normalizedPayload = payload;
+        try {
+            JSONObject json = JSONObject.fromObject(payload);
+            JSONObject reviewJson = json.optJSONObject("review");
+            if (reviewJson != null) {
+                Object state = reviewJson.get("state");
+                if (state instanceof String) {
+                    reviewJson.put("state", ((String) state).toUpperCase(Locale.ENGLISH));
+                    normalizedPayload = json.toString();
+                }
+            }
+        } catch (JSONException e) {
+            // Let the GitHub API parser below report the invalid payload.
+            LOGGER.log(Level.FINE, "Unable to normalize pull_request_review payload", e);
+        }
+        PullRequestReview review = gh.parseEventPayload(new StringReader(normalizedPayload), PullRequestReview.class);
         return review;
     }
 

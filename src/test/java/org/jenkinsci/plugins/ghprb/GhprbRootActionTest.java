@@ -15,6 +15,7 @@ import org.kohsuke.github.GHEventPayload.PullRequest;
 import org.kohsuke.github.GHEventPayload.PullRequestReview;
 import org.kohsuke.github.GHIssueComment;
 import org.kohsuke.github.GHPullRequest;
+import org.kohsuke.github.GHPullRequestReview;
 import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GHUser;
 import org.kohsuke.github.GitHub;
@@ -424,9 +425,16 @@ public class GhprbRootActionTest {
         given(req.getReader()).willReturn(br);
         given(req.getCharacterEncoding()).willReturn("UTF-8");
 
-        // Mock the PullRequestReview parsing
-        PullRequestReview pullRequestReview = GitHub.connectAnonymously().parseEventPayload(new StringReader(reviewPayload), PullRequestReview.class);
-        given(trigger.getGitHub().parseEventPayload(Mockito.any(Reader.class), Mockito.eq(PullRequestReview.class))).willReturn(pullRequestReview);
+        // Mock the authenticated PullRequestReview parsing
+        PullRequestReview pullRequestReview = Mockito.mock(PullRequestReview.class);
+        GHPullRequestReview review = Mockito.mock(GHPullRequestReview.class);
+        given(pullRequestReview.getAction()).willReturn("submitted");
+        given(pullRequestReview.getPullRequest()).willReturn(ghPullRequest);
+        given(pullRequestReview.getRepository()).willReturn(ghRepository);
+        given(pullRequestReview.getReview()).willReturn(review);
+        given(review.getUser()).willReturn(ghUser);
+        given(trigger.getGitHub().parseEventPayload(Mockito.any(Reader.class), Mockito.eq(PullRequestReview.class)))
+                .willReturn(pullRequestReview);
 
         GhprbRootAction ra = new GhprbRootAction();
         ra.doIndex(req, null);

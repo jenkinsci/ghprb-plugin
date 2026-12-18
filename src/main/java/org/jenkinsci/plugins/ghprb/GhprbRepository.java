@@ -423,7 +423,7 @@ public class GhprbRepository implements Saveable {
         if ("submitted".equals(action) || "dismissed".equals(action)) {
             GHPullRequest ghpr = pullRequestReview.getPullRequest();
             GhprbPullRequest pull = getPullRequest(ghpr, number);
-            pull.check(ghpr, true);
+            pull.checkReview(ghpr, pullRequestReview.getReview().getUser());
             try {
                 this.save();
             } catch (IOException e) {

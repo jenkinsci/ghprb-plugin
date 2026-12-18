@@ -213,6 +213,21 @@ public class GhprbPullRequest {
      * @param isWebhook whether this is from a webhook or not
      */
     public void check(GHPullRequest ghpr, boolean isWebhook) {
+        check(ghpr, isWebhook, null);
+    }
+
+    /**
+     * Checks this Pull Request representation in response to a PR review event, and triggers a build if the reviewer is
+     * allowed to trigger builds.
+     *
+     * @param ghpr         the pull request from github
+     * @param reviewAuthor the author of the review
+     */
+    public void checkReview(GHPullRequest ghpr, GHUser reviewAuthor) {
+        check(ghpr, true, reviewAuthor);
+    }
+
+    private void check(GHPullRequest ghpr, boolean isWebhook, GHUser reviewAuthor) {
         if (helper.isProjectDisabled()) {
             LOGGER.log(Level.FINE, "Project is disabled, ignoring pull request");
             return;
@@ -223,6 +238,9 @@ public class GhprbPullRequest {
         checkSkipBuild();
         checkBlackListLabels();
         checkWhiteListLabels();
+        if (reviewAuthor != null && (helper.isAdmin(reviewAuthor) || (accepted && helper.isWhitelisted(reviewAuthor)))) {
+            shouldRun = true;
+        }
         tryBuild();
     }
 
