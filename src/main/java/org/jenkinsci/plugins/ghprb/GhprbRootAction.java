@@ -286,6 +286,24 @@ public class GhprbRootAction implements UnprotectedRootAction {
         }.start();
     }
 
+    private void triggerPullRequestReview(final GhprbTrigger trigger,
+                                          final PullRequestReview pullRequestReview) {
+        new Thread() {
+            public void run() {
+                try {
+                    trigger.handlePullRequestReview(pullRequestReview);
+                } catch (Exception e) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("Unable to handle PR review for PR# ");
+                    sb.append(pullRequestReview.getPullRequest().getNumber());
+                    sb.append(", repo: ");
+                    sb.append(pullRequestReview.getRepository().getFullName());
+                    LOGGER.log(Level.SEVERE, sb.toString(), e);
+                }
+            }
+        }.start();
+    }
+
     private PullRequest getPullRequest(String payload,
                                        GitHub gh) throws IOException {
         PullRequest pr = gh.parseEventPayload(new StringReader(payload), PullRequest.class);
@@ -295,6 +313,12 @@ public class GhprbRootAction implements UnprotectedRootAction {
     private IssueComment getIssueComment(String payload,
                                          GitHub gh) throws IOException {
         return gh.parseEventPayload(new StringReader(payload), IssueComment.class);
+    }
+
+    private PullRequestReview getPullRequestReview(String payload,
+                                                   GitHub gh) throws IOException {
+        PullRequestReview review = gh.parseEventPayload(new StringReader(payload), PullRequestReview.class);
+        return review;
     }
 
     private String extractRequestBody(StaplerRequest req) {
