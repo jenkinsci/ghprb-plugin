@@ -20,6 +20,7 @@ import org.kohsuke.github.GHCommitState;
 import org.kohsuke.github.GHEvent;
 import org.kohsuke.github.GHEventPayload.IssueComment;
 import org.kohsuke.github.GHEventPayload.PullRequest;
+import org.kohsuke.github.GHEventPayload.PullRequestReview;
 import org.kohsuke.github.GHHook;
 import org.kohsuke.github.GHIssueState;
 import org.kohsuke.github.GHPullRequest;
@@ -51,7 +52,7 @@ public class GhprbRepository implements Saveable {
 
     private static final transient Logger LOGGER = Logger.getLogger(GhprbRepository.class.getName());
 
-    private static final transient EnumSet<GHEvent> HOOK_EVENTS = EnumSet.of(GHEvent.ISSUE_COMMENT, GHEvent.PULL_REQUEST);
+    private static final transient EnumSet<GHEvent> HOOK_EVENTS = EnumSet.of(GHEvent.ISSUE_COMMENT, GHEvent.PULL_REQUEST, GHEvent.PULL_REQUEST_REVIEW);
 
     private static final transient boolean INSECURE_WEBHOOKS = SystemProperties.getBoolean(
             GhprbRepository.class.getName() + ".webhook.insecure", false);
@@ -401,6 +402,28 @@ public class GhprbRepository implements Saveable {
             LOGGER.log(Level.WARNING, "Unknown Pull Request hook action: {0}", action);
         }
         if (doSave) {
+            try {
+                this.save();
+            } catch (IOException e) {
+                LOGGER.log(Level.SEVERE, "Unable to save repository!", e);
+            }
+        }
+    }
+
+    void onPullRequestReviewHook(PullRequestReview pullRequestReview) throws IOException {
+        if (!trigger.isActive()) {
+            LOGGER.log(Level.FINE, "Not processing Pull Request Review since the build is disabled");
+            return;
+        }
+        int number = pullRequestReview.getPullRequest().getNumber();
+        String action = pullRequestReview.getAction();
+        LOGGER.log(Level.INFO, "Processing PR review action {0} for PR #{1}", new Object[] {action, number});
+
+        // For review submitted events, we may want to trigger a build
+        if ("submitted".equals(action) || "dismissed".equals(action)) {
+            GHPullRequest ghpr = pullRequestReview.getPullRequest();
+            GhprbPullRequest pull = getPullRequest(ghpr, number);
+            pull.check(ghpr, true);
             try {
                 this.save();
             } catch (IOException e) {

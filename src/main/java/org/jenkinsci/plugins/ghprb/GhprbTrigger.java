@@ -40,6 +40,7 @@ import org.jenkinsci.plugins.ghprb.extensions.status.GhprbSimpleStatus;
 import org.kohsuke.github.GHCommitState;
 import org.kohsuke.github.GHEventPayload.IssueComment;
 import org.kohsuke.github.GHEventPayload.PullRequest;
+import org.kohsuke.github.GHEventPayload.PullRequestReview;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
@@ -745,6 +746,15 @@ public class GhprbTrigger extends GhprbTriggerBackwardsCompatible {
         LOGGER.log(Level.INFO, "Checking PR #{0} for job {1}", new Object[] {pr.getNumber(), getProjectName()});
 
         repo.onPullRequestHook(pr);
+    }
+
+    public void handlePullRequestReview(PullRequestReview pullRequestReview) throws IOException {
+        GhprbRepository repo = getRepository();
+
+        LOGGER.log(Level.INFO, "Checking PR review for PR #{0} for job {1}",
+                new Object[] {pullRequestReview.getPullRequest().getNumber(), getProjectName()});
+
+        repo.onPullRequestReviewHook(pullRequestReview);
     }
 
     public static final class DescriptorImpl extends TriggerDescriptor {

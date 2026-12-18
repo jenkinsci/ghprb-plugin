@@ -11,6 +11,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang.StringUtils;
 import org.kohsuke.github.GHEventPayload.IssueComment;
 import org.kohsuke.github.GHEventPayload.PullRequest;
+import org.kohsuke.github.GHEventPayload.PullRequestReview;
 import org.kohsuke.github.GHIssueState;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.stapler.StaplerRequest;
@@ -132,6 +133,7 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
         IssueComment comment = null;
         PullRequest pr = null;
+        PullRequestReview pullRequestReview = null;
         String repoName = null;
 
         try {
@@ -165,6 +167,13 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
                 LOGGER.log(Level.INFO, "Checking PR #{1} for {0}", new Object[] {repoName, pr.getNumber()});
 
+            } else if (StringUtils.equalsIgnoreCase("pull_request_review", event)) {
+
+                pullRequestReview = getPullRequestReview(payload, gh);
+                repoName = pullRequestReview.getRepository().getFullName();
+
+                LOGGER.log(Level.INFO, "Checking PR review for {0}", new Object[] {repoName});
+
             } else {
                 LOGGER.log(Level.WARNING, "Request not known for event: {0}", new Object[] {event});
                 return;
@@ -172,7 +181,7 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
             Set<GhprbTrigger> triggers = getTriggers(repoName, body, signature);
 
-            handleEvent(triggers, payload, pr, comment);
+            handleEvent(triggers, payload, pr, comment, pullRequestReview);
 
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Unable to connect to GitHub anonymously", e);
@@ -188,6 +197,8 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
         private IssueComment comment;
 
+        private PullRequestReview pullRequestReview;
+
         @Override
         public void run() {
             try {
@@ -197,6 +208,10 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
                 if (comment != null) {
                     triggerComment(trigger, comment);
+                }
+
+                if (pullRequestReview != null) {
+                    triggerPullRequestReview(trigger, pullRequestReview);
                 }
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Failed to run thread", e);
@@ -209,7 +224,8 @@ public class GhprbRootAction implements UnprotectedRootAction {
     private void handleEvent(Set<GhprbTrigger> triggers,
                              String payload,
                              PullRequest anonPr,
-                             IssueComment anonComment) {
+                             IssueComment anonComment,
+                             PullRequestReview anonPullRequestReview) {
 
         for (final GhprbTrigger trigger : triggers) {
             try {
@@ -220,6 +236,9 @@ public class GhprbRootAction implements UnprotectedRootAction {
                 }
                 if (anonComment != null) {
                     runner.comment = getIssueComment(payload, trigger.getGitHub());
+                }
+                if (anonPullRequestReview != null) {
+                    runner.pullRequestReview = getPullRequestReview(payload, trigger.getGitHub());
                 }
 
                 triggerThreads.add(runner);
