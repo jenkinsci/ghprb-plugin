@@ -1,5 +1,9 @@
 ### Updates
 
+* Add support for `pull_request_review` webhook events ([#622][#622])
+
+[#622]: https://github.com/jenkinsci/ghprb-plugin/issues/622
+
 ### -> 1.42.1
 
 * No longer use deprecated github-api API `gitHttpTransportUrl()` ([#772][#772])
