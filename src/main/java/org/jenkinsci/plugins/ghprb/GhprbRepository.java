@@ -52,7 +52,8 @@ public class GhprbRepository implements Saveable {
 
     private static final transient Logger LOGGER = Logger.getLogger(GhprbRepository.class.getName());
 
-    private static final transient EnumSet<GHEvent> HOOK_EVENTS = EnumSet.of(GHEvent.ISSUE_COMMENT, GHEvent.PULL_REQUEST, GHEvent.PULL_REQUEST_REVIEW);
+    private static final transient EnumSet<GHEvent> HOOK_EVENTS = EnumSet.of(
+            GHEvent.ISSUE_COMMENT, GHEvent.PULL_REQUEST, GHEvent.PULL_REQUEST_REVIEW);
 
     private static final transient boolean INSECURE_WEBHOOKS = SystemProperties.getBoolean(
             GhprbRepository.class.getName() + ".webhook.insecure", false);
