@@ -11,10 +11,14 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang.StringUtils;
 import org.kohsuke.github.GHEventPayload.IssueComment;
 import org.kohsuke.github.GHEventPayload.PullRequest;
+import org.kohsuke.github.GHEventPayload.PullRequestReview;
 import org.kohsuke.github.GHIssueState;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.stapler.StaplerRequest;
 import org.kohsuke.stapler.StaplerResponse;
+
+import net.sf.json.JSONException;
+import net.sf.json.JSONObject;
 
 import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
@@ -27,6 +31,7 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
@@ -132,6 +137,7 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
         IssueComment comment = null;
         PullRequest pr = null;
+        PullRequestReview pullRequestReview = null;
         String repoName = null;
 
         try {
@@ -165,6 +171,13 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
                 LOGGER.log(Level.INFO, "Checking PR #{1} for {0}", new Object[] {repoName, pr.getNumber()});
 
+            } else if (StringUtils.equalsIgnoreCase("pull_request_review", event)) {
+
+                pullRequestReview = getPullRequestReview(payload, gh);
+                repoName = pullRequestReview.getRepository().getFullName();
+
+                LOGGER.log(Level.INFO, "Checking PR review for {0}", new Object[] {repoName});
+
             } else {
                 LOGGER.log(Level.WARNING, "Request not known for event: {0}", new Object[] {event});
                 return;
@@ -172,7 +185,7 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
             Set<GhprbTrigger> triggers = getTriggers(repoName, body, signature);
 
-            handleEvent(triggers, payload, pr, comment);
+            handleEvent(triggers, payload, pr, comment, pullRequestReview);
 
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Unable to connect to GitHub anonymously", e);
@@ -188,6 +201,8 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
         private IssueComment comment;
 
+        private PullRequestReview pullRequestReview;
+
         @Override
         public void run() {
             try {
@@ -197,6 +212,10 @@ public class GhprbRootAction implements UnprotectedRootAction {
 
                 if (comment != null) {
                     triggerComment(trigger, comment);
+                }
+
+                if (pullRequestReview != null) {
+                    triggerPullRequestReview(trigger, pullRequestReview);
                 }
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Failed to run thread", e);
@@ -209,7 +228,8 @@ public class GhprbRootAction implements UnprotectedRootAction {
     private void handleEvent(Set<GhprbTrigger> triggers,
                              String payload,
                              PullRequest anonPr,
-                             IssueComment anonComment) {
+                             IssueComment anonComment,
+                             PullRequestReview anonPullRequestReview) {
 
         for (final GhprbTrigger trigger : triggers) {
             try {
@@ -220,6 +240,9 @@ public class GhprbRootAction implements UnprotectedRootAction {
                 }
                 if (anonComment != null) {
                     runner.comment = getIssueComment(payload, trigger.getGitHub());
+                }
+                if (anonPullRequestReview != null) {
+                    runner.pullRequestReview = getPullRequestReview(payload, trigger.getGitHub());
                 }
 
                 triggerThreads.add(runner);
@@ -267,6 +290,24 @@ public class GhprbRootAction implements UnprotectedRootAction {
         }.start();
     }
 
+    private void triggerPullRequestReview(final GhprbTrigger trigger,
+                                          final PullRequestReview pullRequestReview) {
+        new Thread() {
+            public void run() {
+                try {
+                    trigger.handlePullRequestReview(pullRequestReview);
+                } catch (Exception e) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("Unable to handle PR review for PR# ");
+                    sb.append(pullRequestReview.getPullRequest().getNumber());
+                    sb.append(", repo: ");
+                    sb.append(pullRequestReview.getRepository().getFullName());
+                    LOGGER.log(Level.SEVERE, sb.toString(), e);
+                }
+            }
+        }.start();
+    }
+
     private PullRequest getPullRequest(String payload,
                                        GitHub gh) throws IOException {
         PullRequest pr = gh.parseEventPayload(new StringReader(payload), PullRequest.class);
@@ -276,6 +317,29 @@ public class GhprbRootAction implements UnprotectedRootAction {
     private IssueComment getIssueComment(String payload,
                                          GitHub gh) throws IOException {
         return gh.parseEventPayload(new StringReader(payload), IssueComment.class);
+    }
+
+    private PullRequestReview getPullRequestReview(String payload,
+                                                   GitHub gh) throws IOException {
+        // GitHub sends the review state in lowercase (for example "approved"), while
+        // github-api 1.92 only deserializes the uppercase enum constant names.
+        String normalizedPayload = payload;
+        try {
+            JSONObject json = JSONObject.fromObject(payload);
+            JSONObject reviewJson = json.optJSONObject("review");
+            if (reviewJson != null) {
+                Object state = reviewJson.get("state");
+                if (state instanceof String) {
+                    reviewJson.put("state", ((String) state).toUpperCase(Locale.ENGLISH));
+                    normalizedPayload = json.toString();
+                }
+            }
+        } catch (JSONException e) {
+            // Let the GitHub API parser below report the invalid payload.
+            LOGGER.log(Level.FINE, "Unable to normalize pull_request_review payload", e);
+        }
+        PullRequestReview review = gh.parseEventPayload(new StringReader(normalizedPayload), PullRequestReview.class);
+        return review;
     }
 
     private String extractRequestBody(StaplerRequest req) {
