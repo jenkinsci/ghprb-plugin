@@ -238,7 +238,15 @@ public class GhprbPullRequest {
         checkSkipBuild();
         checkBlackListLabels();
         checkWhiteListLabels();
-        if (reviewAuthor != null && (helper.isAdmin(reviewAuthor) || (accepted && helper.isWhitelisted(reviewAuthor)))) {
+        boolean reviewAllowed = false;
+        synchronized (this) {
+            if (reviewAuthor != null
+                    && (helper.isAdmin(reviewAuthor)
+                    || (accepted && helper.isWhitelisted(reviewAuthor)))) {
+                reviewAllowed = true;
+            }
+        }
+        if (reviewAllowed) {
             shouldRun = true;
         }
         tryBuild();
